@@ -8,7 +8,7 @@ Architecture Overview
 | Proxmox VE Host                                             |
 |                                                             |
 |  +-------------------------------------------------------+  |
-|  | RHEL 9 VM (192.168.50.101)                            |  |
+|  | RHEL 9 VM (198.51.100.101)                            |  |
 |  |                                                       |  |
 |  |   +-----------------------------------------------+   |  |
 |  |   | Podman Container: scanservjs                  |   |  |
@@ -20,11 +20,11 @@ Architecture Overview
                                | Cross-VLAN HTTP (TCP 80)
                                v
 +-------------------------------------------------------------+
-| IoT / Wireless Network (192.168.210.183)                    |
+| IoT / Wireless Network (203.0.113.183)                    |
 |                                                             |
 |  +-------------------------------------------------------+  |
 |  | Canon TS3700 Series Printer / Scanner                 |  |
-|  | - Native eSCL Endpoint: http://192.168.210.183:80/eSCL|  |
+|  | - Native eSCL Endpoint: http://203.0.113.183:80/eSCL|  |
 |  +-------------------------------------------------------+  |
 +-------------------------------------------------------------+
 
@@ -70,14 +70,14 @@ Create the file ~/scanservjs/sane-config/airscan.conf with the following content
 discovery = disable
 
 [devices]
-"Canon TS3700 WiFi" = http://192.168.210.183:80/eSCL/
+"Canon TS3700 WiFi" = http://203.0.113.183:80/eSCL/
 
 
 Step 3: Validate Network Path
 
 Verify that the RHEL host can traverse the VLANs and receive an XML response from the printer's web server:
 
-curl -i --connect-timeout 5 http://192.168.210.183:80/eSCL/ScannerCapabilities
+curl -i --connect-timeout 5 http://203.0.113.183:80/eSCL/ScannerCapabilities
 
 
 An HTTP/1.1 200 OK response with an XML payload indicates successful routing.
@@ -92,15 +92,15 @@ Important Flags:
 
 --security-opt label=disable: Temporarily relaxes SELinux strict confinement for this specific container instance, allowing it to bind to host network ports.
 
-:z: Automatically applies the container_file_t SELinux context to the mounted host directories so the container can read/write to them.
+:Z: Automatically applies a private MCS-isolated container_file_t SELinux context restricted strictly to this single container.
 
-sudo podman run -d \
+podman run -d \
   --name scanservjs \
   --network host \
   --security-opt label=disable \
-  -v ~/scanservjs/data:/app/data:z \
-  -v ~/scanservjs/config:/app/config:z \
-  -v ~/scanservjs/sane-config/airscan.conf:/etc/sane.d/airscan.conf:z \
+  -v ~/scanservjs/data:/app/data:Z \
+  -v ~/scanservjs/config:/app/config:Z \
+  -v ~/scanservjs/sane-config/airscan.conf:/etc/sane.d/airscan.conf:ro,Z \
   --restart unless-stopped \
   docker.io/sbs20/scanservjs:latest
 
@@ -109,11 +109,11 @@ Step 5: Verify SANE Discovery
 
 Test the SANE driver's ability to read the configuration and bind to the remote IP:
 
-sudo podman exec -it scanservjs scanimage -L
+podman exec -it scanservjs scanimage -L
 
 
 Expected Output:
-device 'airscan:e0:Canon TS3700 WiFi' is a eSCL Canon TS3700 WiFi ip=192.168.210.183
+device 'airscan:e0:Canon TS3700 WiFi' is a eSCL Canon TS3700 WiFi ip=203.0.113.183
 
 6. Access the UI
 
